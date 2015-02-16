@@ -1,0 +1,125 @@
+{-# LANGUAGE NamedFieldPuns #-}
+{- |
+  This module provides utilities for client-side load balancing.
+-}
+module Control.Concurrent.LoadDistribution (
+  evenlyDistributed,
+  LoadBalancer,
+  withResource
+) where
+
+import Control.Applicative ((<$>))
+import Control.Concurrent.STM (atomically)
+import Control.Concurrent.STM.TVar (TVar, newTVar, readTVar, writeTVar,
+  modifyTVar)
+import Control.Exception (bracket)
+import Data.PSQueue (PSQ, minView, adjust, Binding((:->)), alter, insert)
+import Data.Set (Set, member)
+import qualified Data.PSQueue as Q (empty)
+import qualified Data.Set as Set (foldr)
+import qualified System.Log.Logger as L (debugM)
+
+{- |
+  A load balancing technique that evenly load across multiple resources, where
+  "even" is figured based on the current number of simultaneous threads using
+  the resource.
+
+  Some notes on implentation: The priority portion of the priority queue
+  is a tuple of the form (p :: Int, r :: Int). The first element, @p@, stands
+  for "processes", and indicates the number of simultaneous threads that are
+  using the specific resource. This value is incremented and decremented as
+  threads acquire and release the resource. The second element, @r@, stands for
+  "round robin". Its purpose is to act as a tie breaker between resources that
+  have the same @p@ value by giving priority to whichever resource has been
+  chosen fewer times. It is always incremented and never decremented. Without
+  the @r@ component, the deterministic nature of the priority queue will
+  heavily favor resources that come first in the sorted list of resources.
+-}
+evenlyDistributed
+  :: (Ord resource, Show resource)
+  => IO (Set resource)
+    -- ^ An IO action that can be used to obtain a tagged list of
+    --   resources.  This is an IO action because the set of resources
+    --   is allowed to change dynamically.
+  -> IO (LoadBalancer resource)
+evenlyDistributed getResources = do
+  psQueueT <- atomically (newTVar Q.empty)
+  return LB {psQueueT, getResources}
+
+
+{- |
+  An object that keeps track of load balancing across threads.
+-}
+data LoadBalancer resource =
+  LB {
+    psQueueT :: TVar (PSQ resource (Int, Int)),
+    getResources :: IO (Set resource)
+  }
+
+
+{- |
+  Execute some kind of IO Action with the least loaded resource.
+-}
+withResource
+  :: (Show resource, Ord resource)
+  => LoadBalancer resource
+  -> (resource -> IO a)
+  -> IO a
+withResource LB {psQueueT, getResources} action = do
+  resources <- getResources
+  invokeResource psQueueT resources action
+
+
+{- |
+  Invoke the resource.
+-}
+invokeResource
+  :: (Ord resource, Show resource)
+  => TVar (PSQ resource (Int, Int))
+  -> Set resource
+  -> (resource -> IO a)
+  -> IO a
+invokeResource psQueueT targets =
+  bracket checkout checkin
+  where
+    checkout = do
+      url <- atomically $ do
+        queue <- updateTargets <$> readTVar psQueueT
+        (newQueue, resource) <- getBest queue
+        writeTVar psQueueT newQueue
+        return resource
+      debugM ("Choosing: " ++ show url)
+      return url
+      where
+        getBest queue =
+          case minView queue of
+            Nothing -> error "Can't load balance across zero instances, dummy."
+            Just (resource :-> (p, r), newQueue) ->
+              if resource `member` targets
+                then return (insert resource (p + 1, r + 1) newQueue, resource)
+                else getBest newQueue
+          
+    checkin resource = atomically $
+      modifyTVar
+        psQueueT
+        (adjust decrement resource)
+      where
+        decrement (p, r) = (p - 1, r)
+
+    updateTargets queue =
+      Set.foldr
+        (alter insertMissing)
+        queue
+        targets
+      where
+        insertMissing Nothing = Just (0, 0)
+        insertMissing (Just p) = Just p
+
+
+{- |
+  Shorthand logging.
+-}
+debugM :: String -> IO ()
+debugM = L.debugM "load-balancing"
+
+
