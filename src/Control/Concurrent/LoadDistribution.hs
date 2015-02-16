@@ -23,6 +23,17 @@ import qualified System.Log.Logger as L (debugM)
   A load balancing technique that evenly load across multiple resources, where
   "even" is figured based on the current number of simultaneous threads using
   the resource.
+
+  Some notes on implentation: The priority portion of the priority queue
+  is a tuple of the form (p :: Int, r :: Int). The first element, @p@, stands
+  for "processes", and indicates the number of simultaneous threads that are
+  using the specific resource. This value is incremented and decremented as
+  threads acquire and release the resource. The second element, @r@, stands for
+  "round robin". Its purpose is to act as a tie breaker between resources that
+  have the same @p@ value by giving priority to whichever resource has been
+  chosen fewer times. It is always incremented and never decremented. Without
+  the @r@ component, the deterministic nature of the priority queue will
+  heavily favor resources that come first in the sorted list of resources.
 -}
 evenlyDistributed
   :: (Ord resource, Show resource)
@@ -61,18 +72,6 @@ withResource LB {psQueueT, getResources} action = do
 
 {- |
   Invoke the resource.
-
-  Some notes on the priority queue: The priority portion of the priority queue
-  is a tuple of the form (p :: Int, r :: Int). The first element, @p@, stands
-  for "processes", and indicates the number of simultaneous threads that are
-  using the specific resource. This value is incremented and decremented as
-  threads acquire and release the resource. The second element, @r@, stands for
-  "round robin". Its purpose is to act as a tie breaker between resources that
-  have the same @p@ value by giving priority to whichever resource has been
-  chosen fewer times. It is always incremented and never decremented. Without
-  the @r@ component, the deterministic nature of the priority queue will
-  heavily favor resources that come first in the sorted list of resources.
-  
 -}
 invokeResource
   :: (Ord resource, Show resource)
