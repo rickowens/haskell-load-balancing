@@ -4,7 +4,7 @@
 -}
 module Control.Concurrent.LoadDistribution (
   evenlyDistributed,
-  LoadBalancer,
+  LoadBalanced,
   withResource
 ) where
 
@@ -41,7 +41,7 @@ evenlyDistributed
     -- ^ An IO action that can be used to obtain a tagged list of
     --   resources.  This is an IO action because the set of resources
     --   is allowed to change dynamically.
-  -> IO (LoadBalancer resource)
+  -> IO (LoadBalanced resource)
 evenlyDistributed getResources = do
   psQueueT <- atomically (newTVar Q.empty)
   return LB {psQueueT, getResources}
@@ -50,7 +50,7 @@ evenlyDistributed getResources = do
 {- |
   An object that keeps track of load balancing across threads.
 -}
-data LoadBalancer resource =
+data LoadBalanced resource =
   LB {
     psQueueT :: TVar (PSQ resource (Int, Int)),
     getResources :: IO (Set resource)
@@ -62,7 +62,7 @@ data LoadBalancer resource =
 -}
 withResource
   :: (Show resource, Ord resource)
-  => LoadBalancer resource
+  => LoadBalanced resource
   -> (resource -> IO a)
   -> IO a
 withResource LB {psQueueT, getResources} action = do
