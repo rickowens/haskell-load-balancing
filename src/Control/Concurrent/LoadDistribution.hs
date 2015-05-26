@@ -73,14 +73,13 @@ withResource LB {psQueueT, getResources} action = do
 {- |
   Invoke the resource.
 -}
-invokeResource
-  :: (Ord resource, Show resource)
+invokeResource :: (Ord resource, Show resource)
   => TVar (PSQ resource (Int, Int))
   -> Set resource
   -> (resource -> IO a)
   -> IO a
 invokeResource psQueueT targets =
-  bracket checkout checkin
+    bracket checkout checkin
   where
     checkout = do
       url <- atomically $ do
@@ -96,7 +95,10 @@ invokeResource psQueueT targets =
             Nothing -> error "Can't load balance across zero instances, dummy."
             Just (resource :-> (p, r), newQueue) ->
               if resource `member` targets
-                then return (insert resource (p + 1, r + 1) newQueue, resource)
+                then return (
+                    insert resource (p + 1, r + 1) newQueue,
+                    resource
+                  )
                 else getBest newQueue
           
     checkin resource = atomically $
