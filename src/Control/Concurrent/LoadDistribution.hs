@@ -58,12 +58,14 @@ data LoadBalanced resource =
 
 
 {- |
-  Execute some kind of IO Action with the least loaded resource.
+  Execute some kind of IO Action with the least loaded resource. If, for
+  whatever reason, there are no available resources, then `Nothing` is passed
+  to the user-provided action function.
 -}
 withResource
   :: (Show resource, Ord resource)
   => LoadBalanced resource
-  -> (resource -> IO a)
+  -> (Maybe resource -> IO a)
   -> IO a
 withResource LB {psQueueT, getResources} action = do
   resources <- getResources
@@ -73,14 +75,13 @@ withResource LB {psQueueT, getResources} action = do
 {- |
   Invoke the resource.
 -}
-invokeResource
-  :: (Ord resource, Show resource)
+invokeResource :: (Ord resource, Show resource)
   => TVar (PSQ resource (Int, Int))
   -> Set resource
-  -> (resource -> IO a)
+  -> (Maybe resource -> IO a)
   -> IO a
 invokeResource psQueueT targets =
-  bracket checkout checkin
+    bracket checkout checkin
   where
     checkout = do
       url <- atomically $ do
@@ -93,13 +94,17 @@ invokeResource psQueueT targets =
       where
         getBest queue =
           case minView queue of
-            Nothing -> error "Can't load balance across zero instances, dummy."
+            Nothing -> return (queue, Nothing)
             Just (resource :-> (p, r), newQueue) ->
               if resource `member` targets
-                then return (insert resource (p + 1, r + 1) newQueue, resource)
+                then return (
+                    insert resource (p + 1, r + 1) newQueue,
+                    Just resource
+                  )
                 else getBest newQueue
           
-    checkin resource = atomically $
+    checkin Nothing = return ()
+    checkin (Just resource) = atomically $
       modifyTVar
         psQueueT
         (adjust decrement resource)
