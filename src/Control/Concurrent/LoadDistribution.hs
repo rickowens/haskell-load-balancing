@@ -5,8 +5,11 @@
 module Control.Concurrent.LoadDistribution (
   evenlyDistributed,
   LoadBalanced,
-  withResource
+  withResource,
+  map,
 ) where
+
+import Prelude hiding (map)
 
 import Control.Applicative ((<$>))
 import Control.Concurrent.STM (atomically)
@@ -16,7 +19,7 @@ import Control.Exception (bracket)
 import Data.PSQueue (PSQ, minView, adjust, Binding((:->)), alter, insert)
 import Data.Set (Set, member)
 import qualified Data.PSQueue as Q (empty)
-import qualified Data.Set as Set (foldr)
+import qualified Data.Set as Set (foldr, map)
 import qualified System.Log.Logger as L (debugM)
 
 {- |
@@ -55,6 +58,18 @@ data LoadBalanced resource =
     psQueueT :: TVar (PSQ resource (Int, Int)),
     getResources :: IO (Set resource)
   }
+
+
+{- |
+  Derives a new load balancer from an existing load balancer, allowing the
+  resource type to be mapped from one type to another. This requires IO
+  (as opposed to implementing this using @instance Functor@) because we
+  have to create a new shared load balancing state.
+-}
+map :: (Ord b) => (a -> b) -> LoadBalanced a -> IO (LoadBalanced b)
+map f lb = do
+  psQueueT <- atomically (newTVar Q.empty)
+  return LB {psQueueT, getResources = Set.map f <$> getResources lb}
 
 
 {- |
