@@ -11,7 +11,6 @@ module Control.Concurrent.LoadDistribution (
 
 import Prelude hiding (map)
 
-import Control.Applicative ((<$>))
 import Control.Concurrent.STM (atomically)
 import Control.Concurrent.STM.TVar (TVar, newTVar, readTVar, writeTVar,
   modifyTVar)
