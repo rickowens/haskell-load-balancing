@@ -38,7 +38,7 @@ import qualified System.Log.Logger as L (debugM)
   heavily favor resources that come first in the sorted list of resources.
 -}
 evenlyDistributed
-  :: (Ord resource, Show resource)
+  :: (Ord resource)
   => IO (Set resource)
     -- ^ An IO action that can be used to obtain a tagged list of
     --   resources.  This is an IO action because the set of resources
