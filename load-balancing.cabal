@@ -23,7 +23,7 @@ library
   -- other-extensions:    
   build-depends:
     PSQueue,
-    base >=4.8 && <4.9,
+    base       >= 4.8     && < 4.9,
     containers,
     hslogger,
     stm
