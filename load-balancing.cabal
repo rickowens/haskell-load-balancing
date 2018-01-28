@@ -2,7 +2,7 @@
 -- documentation, see http://haskell.org/cabal/users-guide/
 
 name:                load-balancing
-version:             1.0.1.0
+version:             1.0.1.1
 synopsis:            Client-side load balancing utilities.
 -- description:         
 homepage:            https://github.com/SumAll/haskell-load-balancing
