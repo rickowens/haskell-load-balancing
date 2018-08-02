@@ -1,7 +1,6 @@
 {-# LANGUAGE NamedFieldPuns #-}
-{- |
-  This module provides utilities for client-side load balancing.
--}
+
+{- | This module provides utilities for client-side load balancing. -}
 module Control.Concurrent.LoadDistribution (
   evenlyDistributed,
   LoadBalanced,
@@ -98,13 +97,13 @@ invokeResource psQueueT targets =
     bracket checkout checkin
   where
     checkout = do
-      url <- atomically $ do
-        queue <- updateTargets <$> readTVar psQueueT
-        (newQueue, resource) <- getBest queue
-        writeTVar psQueueT newQueue
-        return resource
-      debugM ("Choosing: " ++ show url)
-      return url
+        url <- atomically $ do
+          queue <- updateTargets <$> readTVar psQueueT
+          (newQueue, resource) <- getBest queue
+          writeTVar psQueueT newQueue
+          return resource
+        debugM ("Choosing: " ++ show url)
+        return url
       where
         getBest queue =
           case minView queue of
@@ -119,9 +118,9 @@ invokeResource psQueueT targets =
           
     checkin Nothing = return ()
     checkin (Just resource) = atomically $
-      modifyTVar
-        psQueueT
-        (adjust decrement resource)
+        modifyTVar
+          psQueueT
+          (adjust decrement resource)
       where
         decrement (p, r) = (p - 1, r)
 
