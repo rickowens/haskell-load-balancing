@@ -1,4 +1,6 @@
+{-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE NamedFieldPuns #-}
+{-# LANGUAGE TupleSections #-}
 
 {- | This module provides utilities for client-side load balancing. -}
 module Control.Concurrent.LoadDistribution (
@@ -14,10 +16,10 @@ import Control.Concurrent.STM (atomically)
 import Control.Concurrent.STM.TVar (TVar, newTVar, readTVar, writeTVar,
   modifyTVar)
 import Control.Exception (bracket)
-import Data.PSQueue (PSQ, minView, adjust, Binding((:->)), alter, insert)
+import Data.OrdPSQ (OrdPSQ, minView, insert)
 import Data.Set (Set, member)
-import qualified Data.PSQueue as Q (empty)
-import qualified Data.Set as Set (foldr, map)
+import qualified Data.OrdPSQ as Q
+import qualified Data.Set as Set
 
 {- |
   A load balancing technique that evenly load across multiple resources, where
@@ -52,7 +54,7 @@ evenlyDistributed getResources = do
 -}
 data LoadBalanced resource =
   LB {
-    psQueueT :: TVar (PSQ resource (Int, Int)),
+    psQueueT :: TVar (OrdPSQ resource (Int, Int) ()),
     getResources :: IO (Set resource)
   }
 
@@ -88,7 +90,7 @@ withResource LB {psQueueT, getResources} action = do
   Invoke the resource.
 -}
 invokeResource :: (Ord resource, Show resource)
-  => TVar (PSQ resource (Int, Int))
+  => TVar (OrdPSQ resource (Int, Int) ())
   -> Set resource
   -> (Maybe resource -> IO a)
   -> IO a
@@ -105,10 +107,10 @@ invokeResource psQueueT targets =
         getBest queue =
           case minView queue of
             Nothing -> return (queue, Nothing)
-            Just (resource :-> (p, r), newQueue) ->
+            Just (resource, (p, r), (), newQueue) ->
               if resource `member` targets
                 then return (
-                    insert resource (p + 1, r + 1) newQueue,
+                    insert resource (p + 1, r + 1) () newQueue,
                     Just resource
                   )
                 else getBest newQueue
@@ -117,17 +119,47 @@ invokeResource psQueueT targets =
     checkin (Just resource) = atomically $
         modifyTVar
           psQueueT
-          (adjust decrement resource)
+          (adjustPriority decrement resource)
       where
+        decrement :: (Int, Int) -> (Int, Int)
         decrement (p, r) = (p - 1, r)
+
+        adjustPriority :: (Ord k, Ord p)
+          => (p -> p)
+          -> k
+          -> OrdPSQ k p v
+          -> OrdPSQ k p v
+        adjustPriority f k =
+          snd
+          . Q.alter
+              (\case
+                Nothing -> ((), Nothing)
+                Just (p, v) -> ((), Just (f p, v))
+              )
+              k
+
 
     updateTargets queue =
       Set.foldr
-        (alter insertMissing)
+        (alterPriority insertMissing)
         queue
         targets
       where
         insertMissing Nothing = Just (0, 0)
         insertMissing (Just p) = Just p
+
+        alterPriority :: (Ord k, Ord p)
+          => (Maybe p -> Maybe p)
+          -> k
+          -> OrdPSQ k p ()
+          -> OrdPSQ k p ()
+        alterPriority f k =
+          snd
+          . Q.alter
+              (\case
+                Nothing -> ((), (,()) <$> f Nothing)
+                Just (p, ()) -> ((), (,()) <$> f (Just p))
+              )
+              k
 
 
