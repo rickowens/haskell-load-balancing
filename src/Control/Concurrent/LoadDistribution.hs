@@ -18,7 +18,6 @@ import Data.PSQueue (PSQ, minView, adjust, Binding((:->)), alter, insert)
 import Data.Set (Set, member)
 import qualified Data.PSQueue as Q (empty)
 import qualified Data.Set as Set (foldr, map)
-import qualified System.Log.Logger as L (debugM)
 
 {- |
   A load balancing technique that evenly load across multiple resources, where
@@ -96,14 +95,12 @@ invokeResource :: (Ord resource, Show resource)
 invokeResource psQueueT targets =
     bracket checkout checkin
   where
-    checkout = do
-        url <- atomically $ do
+    checkout =
+        atomically $ do
           queue <- updateTargets <$> readTVar psQueueT
           (newQueue, resource) <- getBest queue
           writeTVar psQueueT newQueue
           return resource
-        debugM ("Choosing: " ++ show url)
-        return url
       where
         getBest queue =
           case minView queue of
@@ -132,12 +129,5 @@ invokeResource psQueueT targets =
       where
         insertMissing Nothing = Just (0, 0)
         insertMissing (Just p) = Just p
-
-
-{- |
-  Shorthand logging.
--}
-debugM :: String -> IO ()
-debugM = L.debugM "load-balancing"
 
 
