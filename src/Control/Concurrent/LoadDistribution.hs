@@ -7,10 +7,8 @@ module Control.Concurrent.LoadDistribution (
   evenlyDistributed,
   LoadBalanced,
   withResource,
-  map,
+  Control.Concurrent.LoadDistribution.map,
 ) where
-
-import Prelude hiding (map)
 
 import Control.Concurrent.STM (atomically)
 import Control.Concurrent.STM.TVar (TVar, newTVar, readTVar, writeTVar,
