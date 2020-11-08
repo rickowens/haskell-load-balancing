@@ -7,10 +7,8 @@ module Control.Concurrent.LoadDistribution (
   evenlyDistributed,
   LoadBalanced,
   withResource,
-  map,
+  Control.Concurrent.LoadDistribution.map,
 ) where
-
-import Prelude hiding (map)
 
 import Control.Concurrent.STM (atomically)
 import Control.Concurrent.STM.TVar (TVar, newTVar, readTVar, writeTVar,
@@ -38,8 +36,7 @@ import qualified Data.Set as Set
   heavily favor resources that come first in the sorted list of resources.
 -}
 evenlyDistributed
-  :: (Ord resource)
-  => IO (Set resource)
+  :: IO (Set resource)
     -- ^ An IO action that can be used to obtain a tagged list of
     --   resources.  This is an IO action because the set of resources
     --   is allowed to change dynamically.
@@ -77,7 +74,7 @@ map f lb = do
   to the user-provided action function.
 -}
 withResource
-  :: (Show resource, Ord resource)
+  :: (Ord resource)
   => LoadBalanced resource
   -> (Maybe resource -> IO a)
   -> IO a
@@ -86,10 +83,9 @@ withResource LB {psQueueT, getResources} action = do
   invokeResource psQueueT resources action
 
 
-{- |
-  Invoke the resource.
--}
-invokeResource :: (Ord resource, Show resource)
+{- | Invoke the resource. -}
+invokeResource
+  :: (Ord resource)
   => TVar (OrdPSQ resource (Int, Int) ())
   -> Set resource
   -> (Maybe resource -> IO a)
