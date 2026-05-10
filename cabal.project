@@ -1,0 +1,7 @@
+packages:
+  "."
+package load-balancing
+  ghc-options:
+    -Werror
+
+
